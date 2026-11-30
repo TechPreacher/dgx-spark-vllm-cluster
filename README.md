@@ -215,13 +215,13 @@ defaults, giving ~40 tok/s decode. **The first request after startup runs at
 (see [glm/README.md](glm/README.md)):
 
 ```bash
-ENABLE_DFLASH2=0 make serve PROFILE=glm       # licence-clean run, ~14 tok/s
+ENABLE_DFLASH2=0 make serve PROFILE=glm       # no speculation, ~14 tok/s
 MAX_MODEL_LEN=131072 make serve PROFILE=glm   # shorter context
 ```
 
-**The default is not licence-clean.** DFlash2's drafter is CC-BY-NC-ND-4.0 —
-research/personal use only. Ladder rungs 1, 3, 4 and 5 all pass; see
-[glm/LADDER.md](glm/LADDER.md).
+DFlash2's drafter is Apache-2.0 since 2026-11-10 (it was CC-BY-NC-ND-4.0 before,
+which is why older notes call the default "not licence-clean"). Ladder rungs 1,
+3, 4 and 5 all pass; see [glm/LADDER.md](glm/LADDER.md).
 
 Memory is the binding constraint: 181 GiB of weights → 90.5 GiB/node at TP=2, leaving **~12.9 GiB/node** for KV + activations — roughly half Nemotron's headroom. `GPU_MEM_UTIL` 0.85 is a hard ceiling and the launcher refuses more (0.90 is documented to OOM). `earlyoom` and sshd `OOMScoreAdjust=-1000` are **prerequisites** for this profile, not optional hardening, and `vm.swappiness=0` on both nodes.
 

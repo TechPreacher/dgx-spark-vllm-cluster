@@ -9,18 +9,22 @@ Every flag and env var here was derived by inspecting the image and the
 checkpoints — see [DISCOVERY.md](DISCOVERY.md) for the commands and what they
 returned, including three places the published recipes were wrong.
 
-## Licence — read before enabling speculation
+## Licence
 
 The target model is MIT. The **DFlash2 drafter
-(`incoai/GLM-5.3-Flash-DFlash2`) is CC-BY-NC-ND-4.0**: research and personal
-use only, no redistribution, and never baked into a shared image.
+(`incoai/GLM-5.3-Flash-DFlash2`) is Apache-2.0** as of upstream commit
+`6cc6c481` (2026-11-10, "Release under Apache 2.0"); the weights are
+byte-identical to the previous snapshot.
 
-As of 2026-09-29 it is **ON by default** (`ENABLE_DFLASH2=1`), because rung 4
-measured a **2.8x decode speedup** (40.6 tok/s warm vs 14.4). **This means a
-default run is NOT licence-clean.** For a licence-clean run set
-`ENABLE_DFLASH2=0`. If this deployment ever needs to serve commercial traffic
-the drafter must go — the licence-clean alternative is MTP, which requires the
-`RedHatAI/GLM-5.3-Flash-NVFP4` checkpoint instead of this one.
+Until then the drafter was CC-BY-NC-ND-4.0, and this section warned that the
+default run (`ENABLE_DFLASH2=1`, on since 2026-09-29 for its **2.8x decode
+speedup**, 40.6 tok/s warm vs 14.4) was not licence-clean. That no longer
+applies, and MTP via `RedHatAI/GLM-5.3-Flash-NVFP4` is no longer needed as a
+licence workaround. [DISCOVERY.md](DISCOVERY.md) and [LADDER.md](LADDER.md)
+keep the original wording as a record of what was true at the time.
+
+The licence is read from the model card and is per repo: check it again if
+`DRAFT_CKPT` is pointed at a different drafter.
 
 ## Why this profile needs its own image
 
@@ -146,9 +150,10 @@ accepting; `HF_TOKEN` is only for pull rate limits and the launcher's guard.
 | `MAX_NUM_SEQS` | `8` | |
 | `MOE_BACKEND` | `marlin` | `flashinfer_cutlass` measured no faster and needs `precompile-moe.sh` first — see LADDER rung 5 |
 | `ENABLE_EAGER` | `1` | `0` attempts CUDA graph capture |
-| `ENABLE_DFLASH2` | **`1`** | On by default since 2026-09-29: 2.8x decode (40.6 vs 14.4 tok/s). Pulls in the **CC-BY-NC-ND** drafter — set `0` for a licence-clean run |
+| `ENABLE_DFLASH2` | **`1`** | On by default since 2026-09-29: 2.8x decode (40.6 vs 14.4 tok/s). Drafter is Apache-2.0 since 2026-11-10 — set `0` to run without speculation |
 | `NUM_SPEC_TOKENS` | `7` | Against the drafter's `block_size: 8` |
 | `REASONING_PARSER` | `deepseek_r1` | See below |
+| `CHAT_TEMPLATE_REPO` / `CHAT_TEMPLATE_REV` | `zai-org/GLM-5.3-Flash` / `46a050be…` | Chat template is taken from upstream at a pinned commit, because the quant repo's bundled copy is stale (renders a literal `None` for `content: null` tool-call turns). Bump the rev deliberately; set the repo to empty to use the bundled template |
 | `MODEL_CKPT` / `SERVED_NAME` / `PORT` / `TP_SIZE` | — | |
 
 `--tool-call-parser glm47` is hardcoded, not a knob: both sources agree on it and

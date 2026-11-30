@@ -507,6 +507,10 @@ compile on first inference. Do not benchmark the first request.
 
 ### Licence reminder
 
+> **Update 2026-11-30:** upstream relicensed the drafter to **Apache-2.0** on 2026-11-10
+> (commit `6cc6c481`, weights unchanged). The CC-BY-NC-ND wording in this file is kept as
+> a record of what was true when it was written; it no longer applies.
+
 `incoai/GLM-5.3-Flash-DFlash2` is **CC-BY-NC-ND-4.0**: research/personal use
 only, never redistributed, never baked into a shared image.
 

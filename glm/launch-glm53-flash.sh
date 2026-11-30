@@ -40,16 +40,16 @@ set -euo pipefail
 #   sudo apt install earlyoom && sudo systemctl enable --now earlyoom
 # ---------------------------------------------------------------------------
 #
-# LICENCE: the DFlash2 drafter (incoai/GLM-5.3-Flash-DFlash2) is
-# CC-BY-NC-ND-4.0 -- research / personal use only. Do not redistribute it and do
-# not bake it into a shared image. The target model itself is MIT.
+# LICENCE: the target model is MIT. The DFlash2 drafter
+# (incoai/GLM-5.3-Flash-DFlash2) is Apache-2.0 as of upstream commit 6cc6c481
+# (2026-11-10, "Release under Apache 2.0"; weights byte-identical to the
+# previous snapshot). Before that it was CC-BY-NC-ND-4.0, and this launcher used
+# to warn that the default run was not licence-clean -- that no longer applies.
+# The licence is read from the model card: if DRAFT_CKPT is pointed at a
+# different drafter, check that repo's licence yourself.
 #
 # This launcher defaults to ENABLE_DFLASH2=1 because rung 4 measured a 2.8x
-# decode speedup (40.6 tok/s warm vs 14.4), which is too large to leave opt-in
-# for this deployment's research use. THE DEFAULT THEREFORE PULLS IN A
-# NON-COMMERCIAL DEPENDENCY. Set ENABLE_DFLASH2=0 for a licence-clean run; do
-# that before serving any commercial traffic, or switch to MTP, which needs the
-# RedHatAI/GLM-5.3-Flash-NVFP4 checkpoint instead.
+# decode speedup (40.6 tok/s warm vs 14.4), which is too large to leave opt-in.
 #
 # See glm/DISCOVERY.md for how every flag and env var below was established.
 
@@ -74,13 +74,23 @@ MAX_NUM_SEQS="${MAX_NUM_SEQS:-8}"
 TP_SIZE="${TP_SIZE:-2}"
 PORT="${PORT:-8000}"
 ENABLE_EAGER="${ENABLE_EAGER:-1}"
-ENABLE_DFLASH2="${ENABLE_DFLASH2:-1}"   # 2.8x decode; CC-BY-NC-ND drafter, see LICENCE above
+ENABLE_DFLASH2="${ENABLE_DFLASH2:-1}"   # 2.8x decode; drafter is Apache-2.0, see LICENCE above
 DRAFT_CKPT="${DRAFT_CKPT:-incoai/GLM-5.3-Flash-DFlash2}"
 NUM_SPEC_TOKENS="${NUM_SPEC_TOKENS:-7}"
 # Recipes disagree: the checkpoint card says deepseek_r1, one 2-Spark recipe
 # says glm45. A wrong parser does not error -- it silently mis-splits
 # reasoning_content from content -- so this is probed at ladder rung 1.
 REASONING_PARSER="${REASONING_PARSER:-deepseek_r1}"
+# Chat template. The NVFP4 quant repo bundles the template as it stood on
+# 2026-08-30 and has not been re-synced; zai-org has since changed it twice
+# (2026-09-04, 2026-10-15): faster tool-result validation/reordering, and
+# content=null messages are no longer rendered. So take chat_template.jinja from
+# the upstream repo, pinned to a commit so a later upstream edit cannot change
+# the prompt format under a running deployment. Bump CHAT_TEMPLATE_REV
+# deliberately. Set CHAT_TEMPLATE_REPO= (empty) to fall back to the template
+# bundled with the checkpoint.
+CHAT_TEMPLATE_REPO="${CHAT_TEMPLATE_REPO-zai-org/GLM-5.3-Flash}"
+CHAT_TEMPLATE_REV="${CHAT_TEMPLATE_REV:-46a050bec13002ad29ee795c16e61cf4fa3c4a9c}"
 # This vLLM build defaults distributed_executor_backend to "mp" (config/parallel.py
 # :917) and does NOT infer "ray" from a live Ray cluster the way the NGC 26.05
 # build behind the Nemotron path does. Without this flag, multiprocessing sees one
@@ -196,6 +206,7 @@ echo "  max-num-seqs:      ${MAX_NUM_SEQS}"
 echo "  enforce-eager:     ${ENABLE_EAGER}"
 echo "  DFlash2 spec:      ${ENABLE_DFLASH2}"
 echo "  reasoning parser:  ${REASONING_PARSER}"
+echo "  chat template:     ${CHAT_TEMPLATE_REPO:+${CHAT_TEMPLATE_REPO}@${CHAT_TEMPLATE_REV:0:12}}${CHAT_TEMPLATE_REPO:-<bundled with checkpoint>}"
 echo "  port:              ${PORT}"
 
 # Same guard as the Nemotron launcher: if the forwarded vars are absent from the
@@ -311,7 +322,6 @@ if [[ "${ENABLE_DFLASH2}" == "1" ]]; then
                   "${DRAFT_CKPT}" "${NUM_SPEC_TOKENS}")
   fi
   echo "  speculative:       ${SPEC_FLAG}"
-  echo "  NOTE: ${DRAFT_CKPT} is CC-BY-NC-ND-4.0 -- research use only."
 fi
 
 docker exec -it \
@@ -335,6 +345,8 @@ docker exec -it \
   -e EAGER_FLAG="${EAGER_FLAG}" \
   -e SPEC_FLAG="${SPEC_FLAG}" \
   -e REASONING_PARSER="${REASONING_PARSER}" \
+  -e CHAT_TEMPLATE_REPO="${CHAT_TEMPLATE_REPO}" \
+  -e CHAT_TEMPLATE_REV="${CHAT_TEMPLATE_REV}" \
   "${VLLM_CONTAINER}" /bin/bash -c '
     set -euo pipefail
 
@@ -407,6 +419,16 @@ PY
 
     SPEC_ARGS=()
     [[ -n "${SPEC_FLAG}" ]] && SPEC_ARGS+=(--speculative-config "${SPEC_FLAG}")
+
+    # Only the API server on this node renders prompts, so the template is
+    # needed here and not on the worker. A pinned commit resolves from the
+    # bind-mounted HF cache without network once it has been fetched.
+    TEMPLATE_ARGS=()
+    if [[ -n "${CHAT_TEMPLATE_REPO}" ]]; then
+      CHAT_TEMPLATE_FILE=$(python3 -c "import os; from huggingface_hub import hf_hub_download; print(hf_hub_download(os.environ[\"CHAT_TEMPLATE_REPO\"], \"chat_template.jinja\", revision=os.environ[\"CHAT_TEMPLATE_REV\"]))")
+      echo "Chat template: ${CHAT_TEMPLATE_FILE}"
+      TEMPLATE_ARGS+=(--chat-template "${CHAT_TEMPLATE_FILE}")
+    fi
     # shellcheck disable=SC2086
     exec vllm serve "${MODEL_DIR}" \
       --served-model-name "${SERVED_NAME}" \
@@ -428,5 +450,6 @@ PY
       --skip-mm-profiling \
       --limit-mm-per-prompt "${LIMIT_MM}" \
       ${EAGER_FLAG} \
-      ${SPEC_ARGS[@]+"${SPEC_ARGS[@]}"}
+      ${SPEC_ARGS[@]+"${SPEC_ARGS[@]}"} \
+      ${TEMPLATE_ARGS[@]+"${TEMPLATE_ARGS[@]}"}
   '

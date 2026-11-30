@@ -110,6 +110,10 @@ curl -fsSL https://huggingface.co/api/models/incoai/GLM-5.3-Flash-DFlash2
 - **Licence: `cc-by-nc-nd-4.0`** — confirmed. Research/personal use only, no
   redistribution, never baked into a shared image.
 
+> **Update 2026-11-30:** upstream relicensed the drafter to **Apache-2.0** on 2026-11-10
+> (commit `6cc6c481`, weights unchanged). The CC-BY-NC-ND wording above is kept as
+> a record of what was true when it was written; it no longer applies.
+
 ## The speculative method is `dflash`, not `dflash2`
 
 ```bash
